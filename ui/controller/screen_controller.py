@@ -1,7 +1,12 @@
+import sys
+
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QWidget
 
-from ui.ui_screen_popup import Ui_screen_translate_form
+if getattr(sys, "frozen", False):
+    from ui_screen_popup import Ui_screen_translate_form
+else:
+    from ui.ui_screen_popup import Ui_screen_translate_form
 
 
 class ScreenModeController(QWidget):
@@ -31,3 +36,4 @@ class ScreenModeController(QWidget):
 
     def hide(self):
         self.popup.hide()
+import sys

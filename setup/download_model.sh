@@ -32,9 +32,3 @@ wget -O "$BACKEND_DIR/turboocr-cache/cls_16244686492485880994.trt" \
 
 wget -O "$BACKEND_DIR/turboocr-cache/rec_5103253172810965958.trt" \
   "https://huggingface.co/longlv2k/OCRTranslatorModel/resolve/main/rec_5103253172810965958.trt"
-
-ct2-transformers-converter \
-  --model facebook/nllb-200-distilled-600M \
-  --output_dir "$BACKEND_DIR/translator/models/nllb-600m-ct2" \
-  --quantization int8 \
-  --force

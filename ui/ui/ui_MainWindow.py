@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 ################################################################################
-## Form generated from reading UI file 'MainWindowlYlHOX.ui'
+## Form generated from reading UI file 'MainWindow.ui'
 ##
 ## Created by: Qt User Interface Compiler version 6.11.2
 ##
@@ -24,9 +24,9 @@ class Ui_Form(object):
     def setupUi(self, Form):
         if not Form.objectName():
             Form.setObjectName(u"Form")
-        Form.resize(608, 200)
-        Form.setMinimumSize(QSize(608, 200))
-        Form.setMaximumSize(QSize(608, 200))
+        Form.resize(680, 180)
+        Form.setMinimumSize(QSize(680, 180))
+        Form.setMaximumSize(QSize(680, 180))
         self.mainLayout = QVBoxLayout(Form)
         self.mainLayout.setSpacing(0)
         self.mainLayout.setObjectName(u"mainLayout")
@@ -34,38 +34,6 @@ class Ui_Form(object):
         self.settingsLayout = QVBoxLayout()
         self.settingsLayout.setSpacing(12)
         self.settingsLayout.setObjectName(u"settingsLayout")
-        self.engineLayout = QHBoxLayout()
-        self.engineLayout.setSpacing(16)
-        self.engineLayout.setObjectName(u"engineLayout")
-        self.label = QLabel(Form)
-        self.label.setObjectName(u"label")
-        self.label.setMinimumSize(QSize(170, 36))
-        self.label.setMaximumSize(QSize(170, 36))
-        font = QFont()
-        font.setPointSize(18)
-        self.label.setFont(font)
-        self.label.setAlignment(Qt.AlignmentFlag.AlignLeading|Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter)
-
-        self.engineLayout.addWidget(self.label)
-
-        self.comboBox_translate_engine = QComboBox(Form)
-        self.comboBox_translate_engine.addItem("")
-        self.comboBox_translate_engine.addItem("")
-        self.comboBox_translate_engine.setObjectName(u"comboBox_translate_engine")
-        sizePolicy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        sizePolicy.setHorizontalStretch(1)
-        sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.comboBox_translate_engine.sizePolicy().hasHeightForWidth())
-        self.comboBox_translate_engine.setSizePolicy(sizePolicy)
-        self.comboBox_translate_engine.setMinimumSize(QSize(0, 36))
-        self.comboBox_translate_engine.setMaximumSize(QSize(16777215, 36))
-        self.comboBox_translate_engine.setFont(font)
-
-        self.engineLayout.addWidget(self.comboBox_translate_engine)
-
-
-        self.settingsLayout.addLayout(self.engineLayout)
-
         self.modeLayout = QHBoxLayout()
         self.modeLayout.setSpacing(16)
         self.modeLayout.setObjectName(u"modeLayout")
@@ -73,6 +41,8 @@ class Ui_Form(object):
         self.label_2.setObjectName(u"label_2")
         self.label_2.setMinimumSize(QSize(170, 36))
         self.label_2.setMaximumSize(QSize(170, 36))
+        font = QFont()
+        font.setPointSize(18)
         self.label_2.setFont(font)
         self.label_2.setAlignment(Qt.AlignmentFlag.AlignLeading|Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter)
 
@@ -84,6 +54,9 @@ class Ui_Form(object):
         self.comboBox_mode.addItem("")
         self.comboBox_mode.addItem("")
         self.comboBox_mode.setObjectName(u"comboBox_mode")
+        sizePolicy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        sizePolicy.setHorizontalStretch(1)
+        sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.comboBox_mode.sizePolicy().hasHeightForWidth())
         self.comboBox_mode.setSizePolicy(sizePolicy)
         self.comboBox_mode.setMinimumSize(QSize(0, 36))
@@ -144,8 +117,8 @@ class Ui_Form(object):
 
         self.label_check_status_backend = QLabel(Form)
         self.label_check_status_backend.setObjectName(u"label_check_status_backend")
-        self.label_check_status_backend.setMinimumSize(QSize(200, 30))
-        self.label_check_status_backend.setMaximumSize(QSize(200, 30))
+        self.label_check_status_backend.setMinimumSize(QSize(400, 30))
+        self.label_check_status_backend.setMaximumSize(QSize(400, 30))
         self.label_check_status_backend.setFont(font1)
         self.label_check_status_backend.setAlignment(Qt.AlignmentFlag.AlignLeading|Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter)
 
@@ -162,10 +135,6 @@ class Ui_Form(object):
 
     def retranslateUi(self, Form):
         Form.setWindowTitle(QCoreApplication.translate("Form", u"OCR - D\u1ecbch thu\u1eadt", None))
-        self.label.setText(QCoreApplication.translate("Form", u"C\u00f4ng c\u1ee5 d\u1ecbch", None))
-        self.comboBox_translate_engine.setItemText(0, QCoreApplication.translate("Form", u"AI (model Hy-MT2)", None))
-        self.comboBox_translate_engine.setItemText(1, QCoreApplication.translate("Form", u"Google D\u1ecbch", None))
-
         self.label_2.setText(QCoreApplication.translate("Form", u"Mode", None))
         self.comboBox_mode.setItemText(0, QCoreApplication.translate("Form", u"Click ch\u1ecdn mode", None))
         self.comboBox_mode.setItemText(1, QCoreApplication.translate("Form", u"D\u1ecbch truy\u1ec7n tranh", None))
@@ -174,6 +143,6 @@ class Ui_Form(object):
 
         self.setting_btn.setText(QCoreApplication.translate("Form", u"...", None))
         self.label_radio_check_backend.setText(QCoreApplication.translate("Form", u"\u25cf", None))
-        self.label_check_status_backend.setText(QCoreApplication.translate("Form", u"Backend \u0111ang ch\u1ea1y", None))
+        self.label_check_status_backend.setText(QCoreApplication.translate("Form", u"Backend ch\u01b0a ch\u1ea1y; h\u00e3y kh\u1edfi \u0111\u1ed9ng backend b\u00ean ngo\u00e0i", None))
     # retranslateUi
 

@@ -5,7 +5,6 @@ import resources_rc
 from PySide6.QtWidgets import QApplication
 
 from controller.MainWindow_controller import MainWindowController
-from controller.splash_screen_controller import SplashScreenController
 
 def load_qss_theme():
     qss_path = Path(__file__).resolve().parent / "styles.qss"
@@ -14,14 +13,15 @@ def load_qss_theme():
     return ""
 
 
-if __name__ == "__main__":
+def main():
     app = QApplication(sys.argv)
     app.setStyleSheet(load_qss_theme())
 
     window = MainWindowController()
-    window.setEnabled(False)
+    window.show()
 
-    splash = SplashScreenController(main_window=window)
-    splash.show()
+    return app.exec()
 
-    sys.exit(app.exec())
+
+if __name__ == "__main__":
+    sys.exit(main())

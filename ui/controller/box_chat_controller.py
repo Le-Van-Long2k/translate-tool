@@ -1,4 +1,5 @@
 import io
+import sys
 
 import requests
 from PySide6.QtCore import QBuffer, QIODevice, QByteArray, QPoint, QRect, Qt, QThread, QTimer, Signal
@@ -6,7 +7,10 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from utils.ScreenSelector import ScreenSelector
 from utils.backend_url import build_backend_url
-from ui.ui_box_chat_popup import Ui_box_chat_translate_form
+if getattr(sys, "frozen", False):
+    from ui_box_chat_popup import Ui_box_chat_translate_form
+else:
+    from ui.ui_box_chat_popup import Ui_box_chat_translate_form
 
 
 class BoxChatOCRWorker(QThread):

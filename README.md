@@ -90,8 +90,18 @@ Script cài đặt sẽ thực hiện các bước sau:
 
 - Vào Show Apps
 - Chọn biểu tượng hoặc ứng dụng OCR Translator
-- Nếu cần, chọn phương án dịch thuật phù hợp (AI hoặc Google Translate tùy cấu hình)
-- Đảm bảo backend đã được khởi động thành công
+- Khởi động backend riêng trước khi sử dụng UI. UI chỉ kiểm tra trạng thái backend,
+  không tự chạy hoặc dừng Docker/WSL.
+
+Chọn engine và khởi động backend từ thư mục dự án:
+
+```bash
+make -C backend run_with_llm_HY_MT2_7B
+# hoặc
+make -C backend run_with_google_translate
+```
+
+Để dừng backend, chạy `make -C backend stop`.
 
 ### Bước 2: Chọn chế độ
 

@@ -1,3 +1,4 @@
+import sys
 import os
 import shutil
 import tempfile
@@ -7,7 +8,10 @@ from PySide6.QtCore import QPoint, Qt, QThread, Signal
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtWidgets import QFileDialog, QGraphicsScene, QMessageBox, QWidget
 
-from ui.ui_comic_popup import Ui_form_comic
+if getattr(sys, "frozen", False):
+    from ui_comic_popup import Ui_form_comic
+else:
+    from ui.ui_comic_popup import Ui_form_comic
 from utils.backend_url import build_backend_url
 
 
@@ -430,3 +434,4 @@ class ComicModeController(QWidget):
     def closeEvent(self, event):
         self.popup.close()
         event.accept()
+import sys

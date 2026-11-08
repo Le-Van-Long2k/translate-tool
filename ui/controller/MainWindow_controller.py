@@ -1,14 +1,18 @@
 import io
+import sys
 import threading
 
 import requests
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog, QWidget
 
 from controller.box_chat_controller import BoxChatModeController
 from controller.comic_controller import ComicModeController
 from controller.screen_controller import ScreenModeController
-from ui.ui_MainWindow import Ui_Form
+if getattr(sys, "frozen", False):
+    from ui_MainWindow import Ui_Form
+else:
+    from ui.ui_MainWindow import Ui_Form
 from utils.backend_url import (
     DEFAULT_BACKEND_HOST,
     DEFAULT_BACKEND_PORT,
@@ -17,6 +21,8 @@ from utils.backend_url import (
 
 class MainWindowController(QWidget):
     """Main window controller for choosing a translate mode."""
+
+    backend_health_checked = Signal(str, bool)
 
     def __init__(self):
         super().__init__()
@@ -28,6 +34,7 @@ class MainWindowController(QWidget):
         self.is_running = False
         self.backend_is_running = False
         self.backend_available_event = threading.Event()
+        self._backend_check_in_progress = False
         self.backend_host = DEFAULT_BACKEND_HOST
         self._closing = False
         self._closing_dialog = None
@@ -37,14 +44,15 @@ class MainWindowController(QWidget):
             "Dịch truyện tranh": ComicModeController(self),
         }
         self.ui.comboBox_mode.currentIndexChanged.connect(self.on_mode_changed)
+        self.backend_health_checked.connect(self._on_backend_health_checked)
 
         self.backend_status_timer = QTimer(self)
-        self.backend_status_timer.setInterval(5000)
+        self.backend_status_timer.setInterval(1000)
         self.backend_status_timer.timeout.connect(self.check_backend_status)
+        self.reset_to_default_mode()
+        self._set_backend_status(False)
         self.check_backend_status()
         self.backend_status_timer.start()
-
-        self.reset_to_default_mode()
 
     def _show_closing_dialog(self):
         if self._closing_dialog is not None:
@@ -111,7 +119,11 @@ class MainWindowController(QWidget):
             self.backend_available_event.clear()
         color = "#22c55e" if is_running else "#dc2626"
         dot_text = "●"
-        status_text = "Backend đang chạy" if is_running else "Backend không hoạt động"
+        status_text = (
+            "Backend đang hoạt động"
+            if is_running
+            else "Backend chưa chạy; hãy khởi động backend bên ngoài"
+        )
 
         font = self.ui.label_radio_check_backend.font()
         font.setPointSize(18)
@@ -123,14 +135,24 @@ class MainWindowController(QWidget):
         self.ui.label_check_status_backend.setText(status_text)
         self.ui.label_check_status_backend.setStyleSheet(f"color: {color};")
 
-        self.ui.comboBox_translate_engine.setEnabled(is_running)
         self.ui.comboBox_mode.setEnabled(is_running)
 
         if is_running:
             self.refresh_mode_button_state()
 
     def check_backend_status(self):
+        if self._backend_check_in_progress:
+            return
+
         host = self.backend_host
+        self._backend_check_in_progress = True
+        threading.Thread(
+            target=self._check_backend_health,
+            args=(host,),
+            daemon=True,
+        ).start()
+
+    def _check_backend_health(self, host):
         health_url = f"http://{host}:{DEFAULT_BACKEND_PORT}/health_check"
 
         try:
@@ -138,16 +160,20 @@ class MainWindowController(QWidget):
             response.raise_for_status()
             content_type = response.headers.get("Content-Type", "")
             payload = response.json() if "application/json" in content_type.lower() else {}
-        except Exception:
-            payload = {}
+            is_healthy = self.is_backend_healthy_payload(payload)
+        except (OSError, requests.RequestException, ValueError):
+            is_healthy = False
 
-        if self.is_backend_healthy_payload(payload):
+        self.backend_health_checked.emit(host, is_healthy)
+
+    def _on_backend_health_checked(self, host, is_healthy):
+        self._backend_check_in_progress = False
+        if is_healthy:
             update_backend_host(host)
             self.backend_host = host
-            self._set_backend_status(True)
-            return
+            self.backend_status_timer.setInterval(5000)
 
-        self._set_backend_status(False)
+        self._set_backend_status(is_healthy)
 
     def refresh_mode_button_state(self):
         mode_name = self.ui.comboBox_mode.currentText()

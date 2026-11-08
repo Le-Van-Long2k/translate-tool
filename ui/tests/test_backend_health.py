@@ -1,4 +1,5 @@
 import threading
+from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCloseEvent
@@ -50,12 +51,18 @@ def test_backend_health_payload_ok():
     assert MainWindowController.is_backend_healthy_payload(payload) is True
 
 
-def test_main_window_does_not_start_docker_in_background_thread():
+def test_main_window_does_not_manage_backend_processes():
     app = QApplication.instance() or QApplication([])
-    controller = MainWindowController()
+    with patch("controller.MainWindow_controller.requests.get", side_effect=OSError):
+        controller = MainWindowController()
 
     assert not hasattr(controller, "docker")
-    assert not hasattr(controller, "_docker_start_thread")
+    assert not hasattr(controller.ui, "comboBox_translate_engine")
+    assert controller.ui.label_check_status_backend.text() == (
+        "Backend chưa chạy; hãy khởi động backend bên ngoài"
+    )
+    assert not controller.ui.comboBox_mode.isEnabled()
+    controller.backend_status_timer.stop()
 
 
 def test_backend_health_payload_not_ok():
@@ -74,12 +81,14 @@ def test_backend_ui_controls_disable_when_backend_down():
     controller.backend_available_event = threading.Event()
 
     controller._set_backend_status(False)
-    assert ui.comboBox_translate_engine.isEnabled() is False
     assert ui.comboBox_mode.isEnabled() is False
+    assert ui.label_check_status_backend.text() == (
+        "Backend chưa chạy; hãy khởi động backend bên ngoài"
+    )
 
     controller._set_backend_status(True)
-    assert ui.comboBox_translate_engine.isEnabled() is True
     assert ui.comboBox_mode.isEnabled() is True
+    assert ui.label_check_status_backend.text() == "Backend đang hoạt động"
 
 
 def test_backend_status_down_keeps_active_popup_open():
@@ -99,7 +108,6 @@ def test_backend_status_down_keeps_active_popup_open():
     controller._set_backend_status(False)
 
     assert popup.isVisible()
-    assert ui.comboBox_translate_engine.isEnabled() is False
     assert ui.comboBox_mode.isEnabled() is False
     popup.close()
 
@@ -136,16 +144,37 @@ def test_box_chat_result_label_fills_widget():
     assert ui.result_label.height() >= parent.height() - 40
 
 
-def test_splash_screen_is_frameless_and_has_no_title():
-    from controller.splash_screen_controller import SplashScreenController
+def test_main_shows_main_window_without_splash(monkeypatch):
+    import main
 
-    app = QApplication.instance() or QApplication([])
-    splash = SplashScreenController()
+    calls = []
 
-    flags = splash.windowFlags()
-    assert "FramelessWindowHint" in str(flags)
-    assert splash.windowTitle() == ""
-    assert splash.isModal() is False
+    class FakeApplication:
+        def __init__(self, args):
+            calls.append(("application", args))
+
+        def setStyleSheet(self, stylesheet):
+            calls.append(("stylesheet", stylesheet))
+
+        def exec(self):
+            calls.append(("exec",))
+            return 0
+
+    class FakeMainWindow:
+        def show(self):
+            calls.append(("show",))
+
+    monkeypatch.setattr(main, "QApplication", FakeApplication)
+    monkeypatch.setattr(main, "MainWindowController", FakeMainWindow)
+    monkeypatch.setattr(main, "load_qss_theme", lambda: "theme")
+
+    assert main.main() == 0
+    assert [call[0] for call in calls] == [
+        "application",
+        "stylesheet",
+        "show",
+        "exec",
+    ]
 
 
 def test_close_event_shows_busy_closing_dialog():
@@ -154,15 +183,6 @@ def test_close_event_shows_busy_closing_dialog():
     controller = MainWindowController.__new__(MainWindowController)
     controller.ui = Ui_Form()
     controller.ui.setupUi(QWidget())
-    controller.docker = type(
-        "DummyDocker",
-        (),
-        {
-            "stop": lambda self, callback=None, finished_callback=None: (
-                finished_callback and finished_callback(0), None
-            )
-        },
-    )()
     controller._closing_dialog = None
     controller._closing = False
     controller._on_docker_stopped = lambda code: None
@@ -172,33 +192,4 @@ def test_close_event_shows_busy_closing_dialog():
 
     assert controller._closing is True
     assert controller._closing_dialog is None
-    assert event.isAccepted() is True
-
-
-def test_close_event_does_not_stop_backend_services():
-    app = QApplication.instance() or QApplication([])
-
-    controller = MainWindowController.__new__(MainWindowController)
-    controller.ui = Ui_Form()
-    controller.ui.setupUi(QWidget())
-
-    calls = []
-
-    class DummyDocker:
-        def stop_sync(self, callback=None):
-            calls.append("stop")
-            return 0
-
-        def shutdown_wsl(self, callback=None):
-            calls.append("shutdown")
-            return 0
-
-    controller.docker = DummyDocker()
-    controller._closing_dialog = None
-    controller._closing = False
-
-    event = QCloseEvent()
-    controller.closeEvent(event)
-
-    assert calls == []
     assert event.isAccepted() is True
