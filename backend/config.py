@@ -78,7 +78,7 @@ def get_default_config() -> dict:
         "translate_model": _coerce_enum(
             TranslatorType,
             "TRANSLATE_MODEL",
-            TranslatorType.TENCENT_HY_MT,
+            TranslatorType.GoogleTranslator,
         ),
         "source_lang": _coerce_enum(
             SourceLang,
