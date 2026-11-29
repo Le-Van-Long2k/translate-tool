@@ -5,53 +5,52 @@ import time
 from typing import List
 
 import httpx
+from lingua import Language, LanguageDetectorBuilder
 
 from translator.translator import ITranslator
 
 logger = logging.getLogger("TRANSLATOR")
 
-DEFAULT_SYSTEM_PROMPT = (
-    "Dịch sang Tiếng Việt.\n"
-    "Tự xác định ý nghĩa và dịch theo ngữ cảnh phù hợp nhất.\n"
-    "Không tự thêm tên riêng hoặc nội dung.\n"
-    "Chỉ trả về bản dịch.\n"
-    "Không dịch được → trả nguyên văn bản gốc.\n"
-    "Không giải thích.\n"
-    "Không thêm ghi chú.\n"
-)
+DETECTED_LANG_CODES = {
+    Language.ENGLISH: "en",
+    Language.CHINESE: "zh",
+    Language.JAPANESE: "ja",
+    Language.KOREAN: "ko",
+    Language.VIETNAMESE: "vi",
+}
 
-class TencentTranslator(ITranslator):
+detector = LanguageDetectorBuilder.from_languages(
+    Language.ENGLISH,
+    Language.CHINESE,
+    Language.JAPANESE,
+    Language.KOREAN,
+    Language.VIETNAMESE,
+).build()
+
+
+class LLMTranslator(ITranslator):
     def __init__(
         self,
         model: str = "",
-        url: str = "http://llama-server:8080/v1/chat/completions",
+        url: str = "",
         timeout: float = 60.0,
         max_concurrency: int = 5,
     ):
         self.model = model
-        self.url = url
+        self.url = os.getenv("LOCAL_LLM_URL", "")
         self.timeout = timeout
         self.max_concurrency = max_concurrency
 
     # =====================================================
-    # NORMALIZE LANGUAGE
+    # CHUẨN HÓA NGÔN NGỮ
     # =====================================================
 
-    def _normalize_lang(self, lang: str) -> str:
-
-        mapping = {
-            "en": "English",
-            "vi": "Tiếng Việt",
-            "ja": "Japanese",
-            "zh": "Chinese",
-            "ko": "Korean",
-            "auto": "Auto",
-        }
-
-        return mapping.get(lang.lower(), lang)
+    def _detect_source_lang(self, text: str) -> str:
+        detected_language = detector.detect_language_of(text)
+        return DETECTED_LANG_CODES.get(detected_language, "auto")
 
     # =====================================================
-    # SINGLE TRANSLATE
+    # DỊCH ĐƠN
     # =====================================================
 
     async def _translate_one(
@@ -59,7 +58,7 @@ class TencentTranslator(ITranslator):
         client: httpx.AsyncClient,
         text: str,
         idx: int,
-        from_lang: str, # not used because llm server can detect language automatically
+        from_lang: str,
         to_lang: str,
         context: str = "",
     ):
@@ -67,19 +66,13 @@ class TencentTranslator(ITranslator):
         if not text or not text.strip():
             return idx, ""
 
-        to_lang = self._normalize_lang(to_lang)
-
-        # -----------------------------
-        # SYSTEM PROMPT
-        # -----------------------------
-
         system_prompt = os.getenv(
             "TRANSLATE_SYSTEM_PROMPT",
-            DEFAULT_SYSTEM_PROMPT,
+            "Dịch sang Tiếng Việt.",
         )
 
         if context:
-            system_prompt += f"\n\nContext:\n{context}"
+            system_prompt = f"{system_prompt}\n\nContext:\n{context}"
 
         # -----------------------------
         # PAYLOAD
@@ -97,12 +90,11 @@ class TencentTranslator(ITranslator):
                 },
             ],
             "temperature": 0.0,
-            "repeat_penalty": 1.1,
             "max_tokens": 256,
         }
 
         # -----------------------------
-        # REQUEST
+        # YÊU CẦU
         # -----------------------------
 
         try:
@@ -117,7 +109,7 @@ class TencentTranslator(ITranslator):
 
             content = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
 
-            # Kiểm tra model có đang giải thích hay không
+            # Kiểm tra mô hình có đang giải thích hay không
             bad_patterns = [
                 "tôi không thể",
                 "không thể dịch",
@@ -139,19 +131,19 @@ class TencentTranslator(ITranslator):
             ):
                 content = text
 
-            logger.debug(f"[{idx}] Original: {text}")
-            logger.debug(f"[{idx}] Translate: {content}")
-            logger.debug(f"[{idx}] Translate success")
+            logger.debug(f"[{idx}] Bản gốc: {text}")
+            logger.debug(f"[{idx}] Dịch: {content}")
+            logger.debug(f"[{idx}] Dịch thành công")
 
             return idx, content
 
         except Exception as e:
-            logger.exception(f"[{idx}] Translate error: {e}")
+            logger.exception(f"[{idx}] Lỗi dịch: {e}")
 
             return idx, ""
 
     # =====================================================
-    # BATCH TRANSLATE
+    # DỊCH HÀNG LOẠT
     # =====================================================
 
     async def _translate_batch_async(
@@ -205,12 +197,12 @@ class TencentTranslator(ITranslator):
 
         end = time.perf_counter()
 
-        logger.info(f"Tencent async batch time: {end - start:.3f}s")
+        logger.info(f"Thời gian batch bất đồng bộ: {end - start:.3f}s")
 
         return outputs
 
     # =====================================================
-    # PUBLIC API
+    # API CÔNG KHAI
     # =====================================================
 
     async def translate_batch(

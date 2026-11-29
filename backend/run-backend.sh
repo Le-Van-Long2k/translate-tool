@@ -1,1 +1,4 @@
-docker exec translator-backend bash -lc 'uv run uvicorn main:app --host 0.0.0.0 --port 8052'
+#!/usr/bin/env bash
+set -e
+
+docker compose up -d translator-backend

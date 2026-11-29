@@ -7,7 +7,7 @@ from ocr_engine.turbo_ocr_engine import TurboOCREngine
 
 
 class OCREngineType(str, Enum):
-    TURBO_OCR = "turbo_ocr "
+    TURBO_OCR = "turbo_ocr"
 
 
 MODEL_REGISTRY = {
