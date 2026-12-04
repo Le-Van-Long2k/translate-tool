@@ -22,19 +22,18 @@ Dự án gồm hai phần chính:
 
 - Card đồ họa NVIDIA hỗ trợ chạy mô hình OCR/AI
 - RAM tối thiểu: 16 GB
-- CPU: tương thích với hệ thống Linux/Ubuntu hiện tại
+- CPU: x86-64, hỗ trợ Windows 10/11 64-bit
 
 ### Hệ điều hành
 
-- Ubuntu/Linux tương thích Debian/Ubuntu
-- Cần quyền sudo để cài đặt gói hệ thống và chạy script cài đặt
+- Windows 10/11 64-bit
 
 ### Phần mềm cần có
 
-- Python 3
-- Docker và Docker Compose v2
-- Qt / PySide6 (được cài đặt qua script)
-- Các model OCR và AI được script tải xuống tự động
+- Python 3.12 64-bit
+- [uv](https://docs.astral.sh/uv/)
+- Các thư viện UI và backend được cài đặt từ `pyproject.toml`
+- Các model OCR và AI được tải xuống ở lần chạy đầu tiên
 
 ---
 
@@ -64,23 +63,21 @@ Dự án hỗ trợ 3 chế độ chính, tương ứng với các mục tiêu k
 
 ## 4. Cài đặt
 
-Chạy lệnh sau ở thư mục gốc của dự án:
+Mở PowerShell tại thư mục gốc của dự án và đồng bộ thư viện:
 
-```bash
-sudo bash install.sh
+```powershell
+uv sync
 ```
 
-Script cài đặt sẽ thực hiện các bước sau:
+Lệnh này cài các dependency chung của UI và backend theo `uv.lock`. Chạy ứng dụng bằng:
 
-1. Cài đặt các package hệ thống cần thiết
-2. Cài đặt Docker và Docker Compose
-3. Thêm user hiện tại vào nhóm Docker
-4. Cài đặt giao diện UI
-5. Tạo thư mục lưu model cho backend
-6. Tải các model OCR và mô hình dịch thuật cần thiết
-7. Build backend theo cấu hình của dự án
+```powershell
+.\setup\run.bat
+```
 
-> Lưu ý: script yêu cầu chạy bằng sudo vì có cài đặt hệ thống và Docker.
+Tham số backend được đọc từ `config/settings.json`. Có thể tạo file riêng để chỉnh tham số bằng cách sao chép `config/settings.example.json` thành `config/settings.json`; nếu file riêng chưa tồn tại, ứng dụng chạy từ source dùng file mẫu. `log_level` áp dụng cho toàn bộ log backend và nhận `DEBUG`, `INFO`, `WARNING`, `ERROR` hoặc `CRITICAL`.
+
+Khi build bằng `setup\build.bat`, thư mục `config` được đặt cạnh file EXE tại `ui\dist\config\settings.json`. Hãy phân phối cả EXE và thư mục `config`; có thể chỉnh JSON này mà không cần build lại.
 
 ---
 
@@ -90,18 +87,7 @@ Script cài đặt sẽ thực hiện các bước sau:
 
 - Vào Show Apps
 - Chọn biểu tượng hoặc ứng dụng OCR Translator
-- Khởi động backend riêng trước khi sử dụng UI. UI chỉ kiểm tra trạng thái backend,
-  không tự chạy hoặc dừng Docker/WSL.
-
-Chọn engine và khởi động backend từ thư mục dự án:
-
-```bash
-make -C backend run_with_llm_HY_MT2_7B
-# hoặc
-make -C backend run_with_google_translate
-```
-
-Để dừng backend, chạy `make -C backend stop`.
+- Backend được tích hợp trong ứng dụng UI; không cần khởi động Docker, WSL hay một backend riêng.
 
 ### Bước 2: Chọn chế độ
 
@@ -119,7 +105,7 @@ Trong giao diện ứng dụng, người dùng chọn một trong ba chế độ
 
 ### Bước 4: Xử lý và xem kết quả
 
-- Hệ thống sẽ gửi ảnh tới backend
+- UI gọi trực tiếp backend Python được tích hợp trong ứng dụng, không gọi HTTP API hoặc cần chạy backend server riêng
 - Backend thực hiện OCR, phát hiện vùng văn bản, dịch thuật và trả về kết quả
 - Kết quả sẽ được hiển thị trong giao diện ứng dụng
 

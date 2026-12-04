@@ -1,11 +1,13 @@
 import logging
-import time
+import os
 import re
+import time
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from text_renderer.text_renderer import TextRenderer
+from backend.text_renderer.text_renderer import TextRenderer
 
 
 logger = logging.getLogger("TEXT_RENDERER")
@@ -14,8 +16,13 @@ logger = logging.getLogger("TEXT_RENDERER")
 class PILCenteredTextRenderer(TextRenderer):
     def __init__(
         self,
-        font_path: str = "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        font_path: str | None = None,
     ):
+        if font_path is None:
+            if os.name == "nt":
+                windows_dir = Path(os.environ.get("WINDIR", r"C:\Windows"))
+                font_path = str(windows_dir / "Fonts" / "segoeui.ttf")
+
         self.font_path = font_path
 
         logger.info(

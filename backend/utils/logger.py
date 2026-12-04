@@ -3,9 +3,9 @@ import os
 from datetime import datetime
 
 
-def setup_logger():
+def setup_logger(log_level: str = "ERROR"):
     logger = logging.getLogger()
-    logger.setLevel(logging.ERROR)
+    logger.setLevel(log_level.upper())
 
     if not logger.handlers:
         os.makedirs("logs", exist_ok=True)

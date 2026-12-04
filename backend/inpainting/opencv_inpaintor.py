@@ -1,7 +1,7 @@
 import numpy as np
 import cv2
 
-from inpainting.inpainter import Inpainter
+from backend.inpainting.inpainter import Inpainter
 import time
 import logging
 

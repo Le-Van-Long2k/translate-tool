@@ -3,7 +3,7 @@ import os
 import shutil
 import tempfile
 
-import requests
+import cv2
 from PySide6.QtCore import QPoint, Qt, QThread, Signal
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtWidgets import QFileDialog, QGraphicsScene, QMessageBox, QWidget
@@ -12,7 +12,6 @@ if getattr(sys, "frozen", False):
     from ui_comic_popup import Ui_form_comic
 else:
     from ui.ui_comic_popup import Ui_form_comic
-from utils.backend_url import build_backend_url
 
 
 class DownloadComicWorker(QThread):
@@ -45,19 +44,11 @@ class ComicSelectionWorker(QThread):
     finished = Signal(list)
     error = Signal(str)
 
-    def __init__(self, selected_paths, temp_dir, backend_available_event=None):
+    def __init__(self, selected_paths, temp_dir, backend_service):
         super().__init__()
         self.selected_paths = selected_paths or []
         self.temp_dir = temp_dir
-        self.backend_available_event = backend_available_event
-
-    def _wait_for_backend(self):
-        if self.backend_available_event is None:
-            return True
-        while not self.backend_available_event.wait(0.2):
-            if self.isInterruptionRequested():
-                return False
-        return not self.isInterruptionRequested()
+        self.backend_service = backend_service
 
     def run(self):
         try:
@@ -74,33 +65,19 @@ class ComicSelectionWorker(QThread):
                     continue
 
                 filename = os.path.basename(path)
-                fallback_image = QImage(path)
                 output_filename = f"{index:06d}_{filename}"
                 output_path = os.path.join(self.temp_dir, output_filename)
 
-                try:
-                    with open(path, "rb") as image_file:
-                        image_bytes = image_file.read()
+                with open(path, "rb") as image_file:
+                    image_bytes = image_file.read()
+                translated = self.backend_service.translate_comic(image_bytes)
+                success, encoded = cv2.imencode(".png", translated)
+                if not success:
+                    raise OSError(f"Không thể mã hóa ảnh đã dịch: {filename}")
 
-                    if not self._wait_for_backend():
-                        break
-
-                    response = requests.post(
-                        build_backend_url("translate_comic"),
-                        files={"file": (filename, image_bytes, "application/octet-stream")},
-                        timeout=300,
-                    )
-                    response.raise_for_status()
-
-                    image = QImage.fromData(response.content)
-                    if image.isNull():
-                        image = fallback_image
-                except Exception:
-                    image = fallback_image
-
-                if image is None or image.isNull():
-                    self.progress.emit(index, total)
-                    continue
+                image = QImage.fromData(encoded.tobytes())
+                if image.isNull():
+                    raise ValueError(f"Backend trả về ảnh không hợp lệ: {filename}")
 
                 if not image.save(output_path):
                     raise OSError(f"Không thể lưu ảnh tạm: {filename}")
@@ -338,11 +315,10 @@ class ComicModeController(QWidget):
         self.set_download_state(True, 0, len(paths))
         self._update_status_label(f"Đang xử lý 0/{len(paths)}")
 
-        backend_available_event = getattr(self.main_window, "backend_available_event", None)
         self.comic_worker = ComicSelectionWorker(
             paths,
             self._temp_dir.name,
-            backend_available_event,
+            self.main_window.backend_service,
         )
         self.comic_worker.progress.connect(self.on_comic_selection_progress)
         self.comic_worker.image_processed.connect(self.on_comic_selection_image_processed)

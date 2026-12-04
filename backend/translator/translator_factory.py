@@ -1,9 +1,9 @@
 from enum import Enum
 from typing import Union
 
-from translator.local_llm_translator import LLMTranslator
-from translator.google_translator import GoogleTranslator
-from translator.translator import ITranslator
+from backend.translator.local_llm_translator import LLMTranslator
+from backend.translator.google_translator import GoogleTranslator
+from backend.translator.translator import ITranslator
 
 
 class TranslatorType(str, Enum):

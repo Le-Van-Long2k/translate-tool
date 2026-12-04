@@ -5,8 +5,8 @@ from typing import List
 
 from googletrans import Translator
 
-from translator.translator import ITranslator
-from utils.languages import SourceLang, TargetLang
+from backend.translator.translator import ITranslator
+from backend.utils.languages import SourceLang, TargetLang
 
 logger = logging.getLogger("TRANSLATOR")
 

@@ -1,9 +1,9 @@
 from enum import Enum
 from typing import Union
 
-from inpainting.inpainter import Inpainter
-from inpainting.lama_inpaintor import LamaInpaintor
-from inpainting.opencv_inpaintor import OpencvInpaintor
+from backend.inpainting.inpainter import Inpainter
+from backend.inpainting.lama_inpaintor import LamaInpaintor
+from backend.inpainting.opencv_inpaintor import OpencvInpaintor
 
 
 class InpainterType(str, Enum):

@@ -1,8 +1,8 @@
 from enum import Enum
 from typing import Union
 
-from bubble_detector.bubble_detector import BubbleDetector
-from bubble_detector.rt_detr_comic_detector import RTDETRComicDetector
+from backend.bubble_detector.bubble_detector import BubbleDetector
+from backend.bubble_detector.rt_detr_comic_detector import RTDETRComicDetector
 
 class BubbleDetectorType(str, Enum):
     YOLOV8 = "yolov8"

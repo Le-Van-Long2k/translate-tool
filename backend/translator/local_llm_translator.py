@@ -7,7 +7,7 @@ from typing import List
 import httpx
 from lingua import Language, LanguageDetectorBuilder
 
-from translator.translator import ITranslator
+from backend.translator.translator import ITranslator
 
 logger = logging.getLogger("TRANSLATOR")
 

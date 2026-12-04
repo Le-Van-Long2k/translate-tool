@@ -1,12 +1,9 @@
-import io
 import sys
 
-import requests
 from PySide6.QtCore import QBuffer, QIODevice, QByteArray, QPoint, QRect, Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from utils.ScreenSelector import ScreenSelector
-from utils.backend_url import build_backend_url
 if getattr(sys, "frozen", False):
     from ui_box_chat_popup import Ui_box_chat_translate_form
 else:
@@ -17,9 +14,10 @@ class BoxChatOCRWorker(QThread):
     finished = Signal(str)
     error = Signal(str)
 
-    def __init__(self, image):
+    def __init__(self, image, backend_service):
         super().__init__()
         self.image = image
+        self.backend_service = backend_service
 
     def run(self):
         try:
@@ -33,24 +31,13 @@ class BoxChatOCRWorker(QThread):
             self.image.save(buffer, "PNG")
             buffer.close()
 
-            files = {"file": ("box_chat_ocr.png", byte_array.data(), "image/png")}
-            response = requests.post(
-                build_backend_url("translate_one_box_chat"),
-                files=files,
-                timeout=30,
-            )
-            response.raise_for_status()
-
-            payload = response.json() if response.headers.get("Content-Type", "").lower().startswith("application/json") else {"text": response.text}
-            if isinstance(payload, dict):
-                text = payload.get("translated") or payload.get("text") or payload.get("original")
-            else:
-                text = str(payload)
+            payload = self.backend_service.translate_one_box_chat(byte_array.data())
+            text = payload.get("translated") or payload.get("original")
 
             if text:
                 self.finished.emit(str(text))
             else:
-                self.error.emit("backend returned empty OCR result")
+                self.error.emit("Backend trả về kết quả OCR rỗng")
         except Exception as exc:
             self.error.emit(str(exc))
 
@@ -141,8 +128,6 @@ class BoxChatModeController(QWidget):
         return image.copy(pixel_rect)
 
     def _refresh_box_chat_region(self):
-        if self.main_window is not None and not self.main_window.backend_is_running:
-            return
         if self._selected_ocr_rect is None:
             self._refresh_timer.stop()
             return
@@ -180,7 +165,10 @@ class BoxChatModeController(QWidget):
         if self._ocr_worker is not None and self._ocr_worker.isRunning():
             return
 
-        self._ocr_worker = BoxChatOCRWorker(image)
+        self._ocr_worker = BoxChatOCRWorker(
+            image,
+            self.main_window.backend_service,
+        )
         self._ocr_worker.finished.connect(self._on_box_chat_ocr_finished)
         self._ocr_worker.error.connect(self._on_box_chat_ocr_error)
         self._ocr_worker.start()

@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from typing import List, Union
 
@@ -6,8 +7,7 @@ import cv2
 import numpy as np
 import requests
 
-from ocr_engine.ocr_engine import OCREngine
-from utils.languages import SourceLang
+from backend.ocr_engine.ocr_engine import OCREngine
 
 logger = logging.getLogger("OCR_ENGINE")
 
@@ -15,7 +15,10 @@ logger = logging.getLogger("OCR_ENGINE")
 
 class TurboOCREngine(OCREngine):
     def __init__(self, model_name: str):
-        self.api_url = "http://turbo-ocr:8000/ocr/raw"
+        self.api_url = os.getenv(
+            "TURBO_OCR_API_URL",
+            "http://localhost:9080/ocr/raw",
+        )
 
         logger.info(f"TurboOCR API initialized: {self.api_url} - {model_name}")
 

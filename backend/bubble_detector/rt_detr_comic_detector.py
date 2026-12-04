@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from bubble_detector.bubble_detector import BubbleDetector
+from backend.bubble_detector.bubble_detector import BubbleDetector
 
 from transformers import (
     RTDetrImageProcessor,
