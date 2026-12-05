@@ -157,7 +157,20 @@ class MainWindowController(QWidget):
             self.refresh_mode_button_state()
             return
 
-        if mode_name == "Dịch chat game":
+        is_screen_mode = mode_name == "Dịch màn hình"
+        if is_screen_mode:
+            answer = QMessageBox.question(
+                self,
+                "Xác nhận",
+                "Bạn muốn chọn vùng màn hình để dịch một lần?",
+                QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Ok:
+                self.reset_to_default_mode()
+                return
+
+        elif mode_name == "Dịch chat game":
             answer = QMessageBox.question(
                 self,
                 "Xác nhận",
@@ -180,8 +193,11 @@ class MainWindowController(QWidget):
 
         popup = self.popup_map.get(mode_name)
         if popup is not None:
-            popup.show()
-            popup.raise_()
+            if is_screen_mode and isinstance(popup, ScreenModeController):
+                popup.start_screen_selection()
+            else:
+                popup.show()
+                popup.raise_()
 
     def on_start_stop_clicked(self):
         mode_name = self.ui.comboBox_mode.currentText()

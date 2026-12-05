@@ -3,17 +3,14 @@ from functools import partial
 from typing import Union
 
 from backend.ocr_engine.ocr_engine import OCREngine
-from backend.ocr_engine.paddlerocr_engine import PaddleOCREngine
 from backend.ocr_engine.turbo_ocr_engine import TurboOCREngine
 
 
 class OCREngineType(str, Enum):
-    PADDLE_OCR = "paddle_ocr"
     TURBO_OCR = "turbo_ocr"
 
 
 MODEL_REGISTRY = {
-    OCREngineType.PADDLE_OCR: PaddleOCREngine,
     OCREngineType.TURBO_OCR: partial(TurboOCREngine, model_name="turbo_ocr"),
 }
 

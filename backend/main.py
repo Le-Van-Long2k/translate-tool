@@ -30,7 +30,6 @@ logger = logging.getLogger("BACKEND")
 
 @dataclass
 class BackendConfig:
-    font_size_ratio: float
     detect_model: BubbleDetectorType
     ocr_model: OCREngineType
     inpaint_model: InpainterType
@@ -63,6 +62,7 @@ class TranslationBackend:
             if self.models_loaded():
                 return
 
+            started = time.perf_counter()
             logger.info("Loading models...")
             detector = BubbleDetectorFactory.create(self.config.detect_model)
             ocr = OCREngineFactory.create(self.config.ocr_model)
@@ -73,7 +73,10 @@ class TranslationBackend:
             self.ocr = ocr
             self.translator = translator
             self.inpainter = inpainter
-            logger.info("Models loaded")
+            logger.info(
+                "Models loaded in %.3fs",
+                time.perf_counter() - started,
+            )
 
     def _ensure_models_loaded(self) -> None:
         if not self.models_loaded():
@@ -135,16 +138,20 @@ class TranslationBackend:
     async def _process_one_image(
         self,
         image: np.ndarray,
-        font_size_ratio: float,
         conf_threshold: float,
     ) -> np.ndarray:
+        detect_started = time.perf_counter()
         with torch.inference_mode():
             boxes = self.detector.detect(image, conf_threshold)
+        detect_elapsed = time.perf_counter() - detect_started
 
         bubbles = self._crop_bubbles(image, boxes)
+        ocr_started = time.perf_counter()
         ocr_results = self.ocr.ocr(bubbles)
+        ocr_elapsed = time.perf_counter() - ocr_started
         original_texts = [result.get("text", "").strip() for result in ocr_results]
 
+        concurrent_started = time.perf_counter()
         translated_texts, cleaned = await asyncio.gather(
             self._translate_batch(original_texts),
             asyncio.to_thread(
@@ -154,8 +161,10 @@ class TranslationBackend:
                 ocr_results=ocr_results,
             ),
         )
+        concurrent_elapsed = time.perf_counter() - concurrent_started
 
         final_image = cleaned.copy()
+        render_started = time.perf_counter()
         for box, text, ocr_result in zip(
             boxes,
             translated_texts,
@@ -167,14 +176,23 @@ class TranslationBackend:
                     final_image,
                     str(text),
                     box,
-                    font_size=int(font_size_ratio * ocr_result["font_size"]),
+                    font_size=ocr_result["font_size"],
                 )
+        render_elapsed = time.perf_counter() - render_started
+
+        logger.info(
+            "Pipeline timings: detect=%.3fs, OCR=%.3fs, "
+            "translation+inpainting=%.3fs, render=%.3fs",
+            detect_elapsed,
+            ocr_elapsed,
+            concurrent_elapsed,
+            render_elapsed,
+        )
         return final_image
 
     def translate_comic(
         self,
         image_data: bytes | np.ndarray,
-        font_size_ratio: float | None = None,
         conf_threshold: float = 0.25,
     ) -> np.ndarray:
         image = self._read_image(image_data)
@@ -184,9 +202,6 @@ class TranslationBackend:
             result = self._run_async(
                 self._process_one_image(
                     image,
-                    self.config.font_size_ratio
-                    if font_size_ratio is None
-                    else font_size_ratio,
                     conf_threshold,
                 )
             )
@@ -269,7 +284,6 @@ class TranslationBackend:
     def translate_comic_zip(
         self,
         zip_data: bytes,
-        font_size_ratio: float | None = None,
         conf_threshold: float = 0.25,
     ) -> bytes:
         try:
@@ -277,7 +291,6 @@ class TranslationBackend:
         except BadZipFile as exc:
             raise ValueError("Invalid ZIP file") from exc
 
-        ratio = self.config.font_size_ratio if font_size_ratio is None else font_size_ratio
         output_buffer = BytesIO()
         with self._process_lock, input_zip, ZipFile(
             output_buffer,
@@ -299,7 +312,7 @@ class TranslationBackend:
                     continue
 
                 result = self._run_async(
-                    self._process_one_image(image, ratio, conf_threshold)
+                    self._process_one_image(image, conf_threshold)
                 )
                 extension = name.rsplit(".", 1)[-1].lower()
                 extension = "jpeg" if extension == "jpg" else extension
@@ -311,7 +324,6 @@ class TranslationBackend:
 
     def set_config(self, **updates) -> dict[str, object]:
         allowed = {
-            "font_size_ratio",
             "source_lang",
             "target_lang",
             "detect_model",

@@ -1,7 +1,12 @@
-import time
 import torch
 import numpy as np
 import cv2
+import time
+import logging
+import os
+
+
+logger = logging.getLogger("INPAINTER")
 
 from backend.inpainting.inpainter import Inpainter
 from simple_lama_inpainting import SimpleLama
@@ -9,13 +14,12 @@ from simple_lama_inpainting import SimpleLama
 
 class LamaInpaintor(Inpainter):
 
-    def __init__(self, device=None):
+    def __init__(self, max_inpaint_size: int = 512):
+        self.device = "cpu"
+        self.max_inpaint_size = max(256, int(max_inpaint_size))
 
-        self.device = device or (
-            "cuda" if torch.cuda.is_available() else "cpu"
-        )
-        if self.device == "cuda":
-            torch.backends.cudnn.benchmark = True
+        cpu_count = os.cpu_count() or 1
+        torch.set_num_threads(min(6, cpu_count))
 
         self.model = SimpleLama(device=self.device)
 
@@ -35,6 +39,58 @@ class LamaInpaintor(Inpainter):
 
         with torch.inference_mode():
             return self.model(image, mask)
+
+    def _resize_for_inference(
+        self,
+        image: np.ndarray,
+        mask: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, float]:
+        height, width = image.shape[:2]
+        longest_side = max(height, width)
+
+        if longest_side <= self.max_inpaint_size:
+            return image, mask, 1.0
+
+        scale = self.max_inpaint_size / longest_side
+        target_width = max(8, int(width * scale))
+        target_height = max(8, int(height * scale))
+
+        resized_image = cv2.resize(
+            image,
+            (target_width, target_height),
+            interpolation=cv2.INTER_AREA,
+        )
+        resized_mask = cv2.resize(
+            mask,
+            (target_width, target_height),
+            interpolation=cv2.INTER_NEAREST,
+        )
+
+        return resized_image, resized_mask, scale
+
+    @staticmethod
+    def _get_mask_bounds(
+        mask: np.ndarray,
+        context_ratio: float = 0.08,
+    ) -> tuple[int, int, int, int] | None:
+        points = cv2.findNonZero(mask)
+        if points is None:
+            return None
+
+        x, y, width, height = cv2.boundingRect(points)
+        context = int(
+            max(
+                12,
+                min(width, height) * context_ratio,
+            )
+        )
+
+        return (
+            max(0, x - context),
+            max(0, y - context),
+            min(mask.shape[1], x + width + context),
+            min(mask.shape[0], y + height + context),
+        )
 
     # =========================================================
     # NORMALIZE POLYGON
@@ -136,6 +192,7 @@ class LamaInpaintor(Inpainter):
         pad=4,
         debug_dir=None,
     ):
+        start_time = time.perf_counter()
 
         image = np.asarray(image, dtype=np.uint8)
 
@@ -189,41 +246,61 @@ class LamaInpaintor(Inpainter):
             if not mask.any():
                 continue
 
+            bounds = self._get_mask_bounds(mask)
+            if bounds is None:
+                continue
+
+            region_x1, region_y1, region_x2, region_y2 = bounds
+            region_image = crop[
+                region_y1:region_y2,
+                region_x1:region_x2,
+            ].copy()
+            region_mask = mask[
+                region_y1:region_y2,
+                region_x1:region_x2,
+            ].copy()
+
             # =================================================
             # INPAINT
             # =================================================
 
-            inpainted_crop = self.inpaint(
-                crop,
-                mask,
+            inference_image, inference_mask, _ = (
+                self._resize_for_inference(
+                    region_image,
+                    region_mask,
+                )
             )
 
-            inpainted_crop = np.asarray(
+            inpainted_crop = self.inpaint(
+                inference_image,
+                inference_mask,
+            )
+
+            inpainted_region = np.asarray(
                 inpainted_crop
             ).astype(np.uint8)
 
-            # =================================================
-            # SHAPE SAFETY
-            # =================================================
+            region_height = region_y2 - region_y1
+            region_width = region_x2 - region_x1
 
-            target_h = y2 - y1
-            target_w = x2 - x1
-
-            if inpainted_crop.shape[:2] != (
-                target_h,
-                target_w,
+            if inpainted_region.shape[:2] != (
+                region_height,
+                region_width,
             ):
-
-                inpainted_crop = cv2.resize(
-                    inpainted_crop,
-                    (target_w, target_h),
+                inpainted_region = cv2.resize(
+                    inpainted_region,
+                    (region_width, region_height),
                     interpolation=cv2.INTER_LINEAR,
                 )
 
-            # =================================================
-            # PASTE BACK
-            # =================================================
+            output[
+                y1 + region_y1:y1 + region_y2,
+                x1 + region_x1:x1 + region_x2,
+            ] = inpainted_region
 
-            output[y1:y2, x1:x2] = inpainted_crop
-
+        elapsed = time.perf_counter() - start_time
+        logger.info(
+            "[LamaInpaintor] Inpainted in %.3fs",
+            elapsed,
+        )
         return output

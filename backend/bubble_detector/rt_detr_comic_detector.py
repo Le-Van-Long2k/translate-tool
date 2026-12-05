@@ -31,11 +31,7 @@ class RTDETRComicDetector(BubbleDetector):
         self.processor = None
         self.model = None
 
-        self.device = (
-            "cuda"
-            if torch.cuda.is_available()
-            else "cpu"
-        )
+        self.device = "cpu"
 
     # ================================================================
     # MODEL
@@ -142,18 +138,13 @@ class RTDETRComicDetector(BubbleDetector):
         self,
         items: List[dict],
         class_name: str,
-        threshold: float = 0.70,
+        threshold: float = 0.90,
     ) -> List[dict]:
         """
-        Lọc các box trùng trong CÙNG một class.
+        Remove same-class boxes when the intersection covers at least the
+        configured fraction of the smaller box.
 
-        Nếu box lớn chiếm >70% diện tích box nhỏ:
-            -> bỏ box nhỏ.
-
-        Nếu <=70%:
-            -> giữ cả hai.
-
-        Không bao giờ so sánh box giữa các class khác nhau.
+        For equal-area duplicates, keep the item with the higher score.
         """
 
         if len(items) <= 1:
@@ -181,44 +172,56 @@ class RTDETRComicDetector(BubbleDetector):
                 if i == j:
                     continue
 
+                if not keep[j]:
+                    continue
+
                 if not keep[i]:
                     break
 
-                large_box = items[j]["box"]
+                other_box = items[j]["box"]
 
-                large_area = self.box_area(
-                    large_box
+                other_area = self.box_area(
+                    other_box
                 )
 
-                # Chỉ xét khi j thực sự lớn hơn i
-                if large_area <= small_area:
+                if other_area < small_area:
                     continue
 
                 overlap = self.overlap_area(
                     small_box,
-                    large_box
+                    other_box
                 )
 
                 if overlap <= 0:
                     continue
 
-                # Bao nhiêu % box nhỏ bị box lớn chiếm
                 coverage = overlap / small_area
 
-                if coverage > threshold:
+                if coverage < threshold:
+                    continue
 
-                    keep[i] = False
+                if other_area == small_area:
+                    if (
+                        items[i]["score"] > items[j]["score"]
+                        or (
+                            items[i]["score"] == items[j]["score"]
+                            and i < j
+                        )
+                    ):
+                        continue
 
-                    logger.debug(
-                        "[RT-DETR] Same-class duplicate removed: "
-                        f"class={class_name} "
-                        f"small={small_box} "
-                        f"large={large_box} "
-                        f"small_coverage={coverage:.2%} "
-                        f"threshold={threshold:.2%}"
-                    )
+                keep[i] = False
 
-                    break
+                logger.debug(
+                    "[RT-DETR] Same-class duplicate removed: "
+                    f"class={class_name} "
+                    f"box={small_box} "
+                    f"other={other_box} "
+                    f"coverage={coverage:.2%} "
+                    f"threshold={threshold:.2%}"
+                )
+
+                break
 
         return [
             item
@@ -269,68 +272,181 @@ class RTDETRComicDetector(BubbleDetector):
         return filtered
 
     # ================================================================
-    # REMOVE TEXT INSIDE BUBBLE
+    # MERGE OVERLAPPING FINAL BOXES
     # ================================================================
 
-    def filter_text_inside_bubbles(
+    def merge_overlapping_items(
         self,
-        text_items: List[dict],
-        bubble_items: List[dict],
-        class_name: str,
+        items: List[dict],
         threshold: float = 0.80,
     ) -> List[dict]:
         """
-        Nếu text_bubble hoặc text_free có >80%
-        diện tích nằm trong bubble:
+        Merge boxes when their intersection covers the configured fraction
+        of the smaller box (80% by default), regardless of their class.
 
-            -> bỏ text
-            -> giữ bubble
-
-        Nếu <=80%:
-
-            -> giữ text.
+        Transitive overlaps are merged into one component:
+        A matches B and B matches C => merge A, B, C.
         """
 
-        if not text_items or not bubble_items:
-            return text_items
+        if len(items) <= 1:
+            return items
 
-        bubble_boxes = [
+        remaining = [dict(item) for item in items]
+        merged = True
+
+        while merged:
+            merged = False
+
+            for i in range(len(remaining)):
+                for j in range(i + 1, len(remaining)):
+                    box1 = remaining[i]["box"]
+                    box2 = remaining[j]["box"]
+
+                    smaller_area = min(
+                        self.box_area(box1),
+                        self.box_area(box2),
+                    )
+
+                    if smaller_area <= 0:
+                        continue
+
+                    overlap_ratio = (
+                        self.overlap_area(box1, box2) / smaller_area
+                    )
+
+                    if overlap_ratio < threshold:
+                        continue
+
+                    x1 = min(box1[0], box2[0])
+                    y1 = min(box1[1], box2[1])
+                    x2 = max(box1[2], box2[2])
+                    y2 = max(box1[3], box2[3])
+                    merged_box = (x1, y1, x2, y2)
+
+                    first = remaining[i]
+                    second = remaining[j]
+                    representative = (
+                        first
+                        if first["score"] >= second["score"]
+                        else second
+                    )
+
+                    remaining[i] = {
+                        **representative,
+                        "box": merged_box,
+                    }
+                    del remaining[j]
+                    merged = True
+                    break
+
+                if merged:
+                    break
+
+        return remaining
+
+    # ================================================================
+    # REMOVE TEXT INSIDE BUBBLE
+    # ================================================================
+
+    def filter_items_inside(
+        self,
+        items: List[dict],
+        container_items: List[dict],
+        item_class_name: str,
+        container_class_name: str,
+        threshold: float = 0.80,
+    ) -> List[dict]:
+        """
+        Remove items covered by at least the threshold inside a container.
+        """
+
+        if not items or not container_items:
+            return items
+
+        container_boxes = [
             item["box"]
-            for item in bubble_items
+            for item in container_items
         ]
 
         filtered = []
 
-        for item in text_items:
+        for item in items:
 
-            text_box = item["box"]
+            item_box = item["box"]
 
-            inside_bubble = False
+            inside_container = False
 
-            for bubble_box in bubble_boxes:
+            for container_box in container_boxes:
 
                 coverage = self.coverage_ratio(
-                    text_box,
-                    bubble_box
+                    item_box,
+                    container_box
                 )
 
-                if coverage > threshold:
+                if coverage >= threshold:
 
-                    inside_bubble = True
+                    inside_container = True
 
                     logger.debug(
-                        "[RT-DETR] Remove text inside bubble: "
-                        f"class={class_name} "
-                        f"text={text_box} "
-                        f"bubble={bubble_box} "
+                        "[RT-DETR] Remove item inside container: "
+                        f"class={item_class_name} "
+                        f"item={item_box} "
+                        f"container_class={container_class_name} "
+                        f"container={container_box} "
                         f"coverage={coverage:.2%} "
                         f"threshold={threshold:.2%}"
                     )
 
                     break
 
-            if not inside_bubble:
+            if not inside_container:
                 filtered.append(item)
+
+        return filtered
+
+    def filter_containers_containing_items(
+        self,
+        container_items: List[dict],
+        contained_items: List[dict],
+        container_class_name: str,
+        contained_class_name: str,
+        threshold: float = 0.80,
+    ) -> List[dict]:
+        """
+        Remove containers when a contained item is covered by the threshold.
+        """
+
+        if not container_items or not contained_items:
+            return container_items
+
+        filtered = []
+
+        for container_item in container_items:
+            container_box = container_item["box"]
+            contains_item = False
+
+            for contained_item in contained_items:
+                contained_box = contained_item["box"]
+                coverage = self.coverage_ratio(
+                    contained_box,
+                    container_box,
+                )
+
+                if coverage >= threshold:
+                    contains_item = True
+                    logger.debug(
+                        "[RT-DETR] Remove container containing item: "
+                        f"container_class={container_class_name} "
+                        f"container={container_box} "
+                        f"item_class={contained_class_name} "
+                        f"item={contained_box} "
+                        f"coverage={coverage:.2%} "
+                        f"threshold={threshold:.2%}"
+                    )
+                    break
+
+            if not contains_item:
+                filtered.append(container_item)
 
         return filtered
 
@@ -549,27 +665,25 @@ class RTDETRComicDetector(BubbleDetector):
         )
 
         # ============================================================
-        # 3. SAME CLASS DUPLICATE FILTER
-        #
-        # 70%
+        # 3. SAME CLASS DUPLICATE FILTER (90%)
         # ============================================================
 
         bubble_items = self.filter_same_class(
             bubble_items,
             class_name="bubble",
-            threshold=0.70,
+            threshold=0.90,
         )
 
         text_bubble_items = self.filter_same_class(
             text_bubble_items,
             class_name="text_bubble",
-            threshold=0.70,
+            threshold=0.90,
         )
 
         text_free_items = self.filter_same_class(
             text_free_items,
             class_name="text_free",
-            threshold=0.70,
+            threshold=0.90,
         )
 
         logger.debug(
@@ -582,28 +696,34 @@ class RTDETRComicDetector(BubbleDetector):
         # ============================================================
         # 4. SPECIAL BUBBLE FILTER
         #
-        # text_bubble/text_free nằm >80% trong bubble
-        # -> bỏ text
+        # Remove text covered >=90% by a bubble.
+        # If text_free is covered by text_bubble, remove text_bubble.
         #
         # bubble luôn giữ
         # ============================================================
 
-        text_bubble_items = (
-            self.filter_text_inside_bubbles(
-                text_items=text_bubble_items,
-                bubble_items=bubble_items,
-                class_name="text_bubble",
-                threshold=0.80,
-            )
+        text_bubble_items = self.filter_items_inside(
+            items=text_bubble_items,
+            container_items=bubble_items,
+            item_class_name="text_bubble",
+            container_class_name="bubble",
+            threshold=0.90,
         )
 
-        text_free_items = (
-            self.filter_text_inside_bubbles(
-                text_items=text_free_items,
-                bubble_items=bubble_items,
-                class_name="text_free",
-                threshold=0.80,
-            )
+        text_free_items = self.filter_items_inside(
+            items=text_free_items,
+            container_items=bubble_items,
+            item_class_name="text_free",
+            container_class_name="bubble",
+            threshold=0.90,
+        )
+
+        text_bubble_items = self.filter_containers_containing_items(
+            container_items=text_bubble_items,
+            contained_items=text_free_items,
+            container_class_name="text_bubble",
+            contained_class_name="text_free",
+            threshold=0.90,
         )
 
         logger.debug(
@@ -659,6 +779,17 @@ class RTDETRComicDetector(BubbleDetector):
             + text_free_items
         )
 
+        original_final_count = len(final_items)
+        final_items = self.merge_overlapping_items(
+            final_items
+        )
+
+        if len(final_items) < original_final_count:
+            logger.debug(
+                "[RT-DETR] Merged overlapping cross-class boxes: "
+                f"{original_final_count} -> {len(final_items)}"
+            )
+
         final_boxes = [
             item["box"]
             for item in final_items
@@ -709,9 +840,6 @@ class RTDETRComicDetector(BubbleDetector):
             self.model = None
 
         self.processor = None
-
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
 
         logger.debug(
             "RT-DETR detector closed"

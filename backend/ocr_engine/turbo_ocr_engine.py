@@ -19,8 +19,16 @@ class TurboOCREngine(OCREngine):
             "TURBO_OCR_API_URL",
             "http://localhost:9080/ocr/raw",
         )
+        self.timeout = float(os.getenv("TURBO_OCR_TIMEOUT", "120"))
+        if self.timeout <= 0:
+            raise ValueError("TURBO_OCR_TIMEOUT must be greater than zero")
 
-        logger.info(f"TurboOCR API initialized: {self.api_url} - {model_name}")
+        logger.info(
+            "TurboOCR API initialized: %s - %s (timeout=%s)",
+            self.api_url,
+            model_name,
+            self.timeout,
+        )
 
     def _calculate_font_size(self, boxes):
         """
@@ -72,7 +80,7 @@ class TurboOCREngine(OCREngine):
                     self.api_url,
                     headers={"Content-Type": "image/jpeg"},
                     data=image_bytes,
-                    timeout=120,
+                    timeout=self.timeout,
                 )
 
                 response.raise_for_status()

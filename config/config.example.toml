@@ -1,0 +1,49 @@
+[app]
+log_level = "ERROR"
+
+[language]
+source_lang = "auto"
+target_lang = "vi"
+translate_target_lang = "vi"
+
+[detector]
+active_engine = "comic"
+
+[detector.comic]
+enabled = true
+engine = "rt_detr_comic_detector"
+
+[ocr]
+active_engine = "turboocr"
+
+[ocr.turboocr]
+enabled = true
+engine = "turboocr"
+api_url = "http://127.0.0.1:9080"
+api_endpoint = "/ocr/raw"
+timeout = 120
+
+[inpainting]
+active_engine = "opencv"
+
+[inpainting.opencv]
+enabled = true
+engine = "opencv"
+
+[inpainting.lama]
+enabled = true
+engine = "lama"
+
+[translator]
+active_engine = "local_llm"
+
+[translator.google]
+enabled = true
+engine = "google_translator"
+
+[translator.local_llm]
+enabled = true
+engine = "llm_translator"
+url = "http://localhost:8085/v1/chat/completions"
+timeout = 60
+system_prompt = "Dịch sang Tiếng Việt với văn phong tự nhiên của người Việt. Không tự thêm tên riêng hoặc nội dung. Chỉ trả về bản dịch."

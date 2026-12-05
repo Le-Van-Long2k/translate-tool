@@ -71,7 +71,7 @@ temp/
 .env.*
 
 # Local runtime configuration
-config/settings.json
+config/config.toml
 
 # Project-specific generated artifacts
 backend/*.deb
@@ -85,6 +85,16 @@ backend/**/*.pth
 backend/**/*.onnx
 backend/**/*.engine
 backend/.python-version
+
+# External service caches and downloaded runtimes
+docker/
+external/turbo-ocr/turboocr-cache/
+external/local-llm-translator/llama-b12201-bin-win-cuda-13.5-x64/*.exe
+external/local-llm-translator/llama-b12201-bin-win-cuda-13.5-x64/*.dll
+
+dist/
+build/
+ui/logs/
 
 # Hugging Face / model caches and downloaded model weights
 .cache/huggingface/

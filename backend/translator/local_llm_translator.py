@@ -36,9 +36,11 @@ class LLMTranslator(ITranslator):
         timeout: float = 60.0,
         max_concurrency: int = 5,
     ):
-        self.model = model
-        self.url = os.getenv("LOCAL_LLM_URL", "")
-        self.timeout = timeout
+        self.model = model or os.getenv("LOCAL_LLM_MODEL", "")
+        self.url = os.getenv("LOCAL_LLM_URL", url)
+        self.timeout = float(os.getenv("LOCAL_LLM_TIMEOUT", str(timeout)))
+        if self.timeout <= 0:
+            raise ValueError("LOCAL_LLM_TIMEOUT must be greater than zero")
         self.max_concurrency = max_concurrency
 
     # =====================================================
@@ -92,6 +94,8 @@ class LLMTranslator(ITranslator):
             "temperature": 0.0,
             "max_tokens": 256,
         }
+        if self.model:
+            payload["model"] = self.model
 
         # -----------------------------
         # YÊU CẦU

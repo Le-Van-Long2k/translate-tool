@@ -30,17 +30,17 @@ if errorlevel 1 (
 uv run --project "%PROJECT_DIR%" --group dev python -m PyInstaller ^
   --noconfirm ^
   --clean ^
-  --onefile ^
+  --onedir ^
   --windowed ^
   --name OCRTranslator ^
-  --specpath build\spec ^
-  --workpath build\pyinstaller ^
+  --icon "%UI_DIR%\icons\icon_app.ico" ^
+  --distpath "%PROJECT_DIR%\dist" ^
+  --specpath "%PROJECT_DIR%\build\spec" ^
+  --workpath "%PROJECT_DIR%\build\pyinstaller" ^
   --paths "%PROJECT_DIR%" ^
   --paths "%CD%" ^
-  --collect-all PySide6 ^
-  --collect-all shiboken6 ^
-  --collect-all paddleocr ^
-  --collect-all paddlex ^
+  --paths "%UI_DIR%\ui" ^
+  --collect-all kernels ^
   --hidden-import ui_MainWindow ^
   --hidden-import ui_box_chat_popup ^
   --hidden-import ui_comic_popup ^
@@ -55,24 +55,24 @@ if errorlevel 1 (
     exit /b 1
 )
 
-set "CONFIG_SOURCE=%PROJECT_DIR%\config\settings.json"
-if not exist "%CONFIG_SOURCE%" set "CONFIG_SOURCE=%PROJECT_DIR%\config\settings.example.json"
+set "CONFIG_SOURCE=%PROJECT_DIR%\config\config.toml"
+if not exist "%CONFIG_SOURCE%" set "CONFIG_SOURCE=%PROJECT_DIR%\config\config.example.toml"
 if not exist "%CONFIG_SOURCE%" (
-    echo ERROR: No JSON configuration file found in the config directory.
+    echo ERROR: No TOML configuration file found in the config directory.
     exit /b 1
 )
 
-if not exist "dist\config" mkdir "dist\config"
-copy /Y "%CONFIG_SOURCE%" "dist\config\settings.json" >nul
+if not exist "%PROJECT_DIR%\dist\OCRTranslator\config" mkdir "%PROJECT_DIR%\dist\OCRTranslator\config"
+copy /Y "%CONFIG_SOURCE%" "%PROJECT_DIR%\dist\OCRTranslator\config\config.toml" >nul
 if errorlevel 1 (
-    echo ERROR: Could not copy the JSON configuration next to the executable.
+    echo ERROR: Could not copy the TOML configuration next to the executable.
     exit /b 1
 )
 
 echo.
 echo BUILD SUCCESS!
-echo File: dist\OCRTranslator.exe
-echo Config: dist\config\settings.json
-echo UI and backend are packaged together; models load on first use.
+echo File: %PROJECT_DIR%\dist\OCRTranslator\OCRTranslator.exe
+echo Config: %PROJECT_DIR%\dist\OCRTranslator\config\config.toml
+echo TurboOCR-only build. Distribute the entire OCRTranslator directory.
 
 pause
